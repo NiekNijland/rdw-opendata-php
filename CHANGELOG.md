@@ -2,6 +2,17 @@
 
 All notable changes to `rdw-opendata-php` will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- Shared resilience transport on `SocrataClient`: `maxRetries`, `retryDelayMilliseconds`, `defaultHeaders`, `clock`, `requestDelayMilliseconds`, `requestDelayJitterMilliseconds`, `maxRequestsPerWindow` and `proxyUrl` options on `Configuration`, exponential backoff with jitter, `Retry-After` handling, redirects, session cookies, `getStats()`, `resetStats()` and `resetSession()` (also on `Rdw`).
+- `ClientException`, `NotFoundException` and `GoneException` (all extend `HttpException`), `ClockInterface`, `SystemClock` and `Testing\FakeClock`.
+
+### Changed
+
+- HTTP 429 is retried first and `RateLimitException` is thrown only once retries are exhausted. Defaults (`maxRetries: 0`) keep the previous single-attempt behaviour.
+
 ## v0.5.0 - 2026-06-25
 
 ### Added

@@ -6,25 +6,39 @@ namespace NiekNijland\RDW\Http;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
-use NiekNijland\RDW\Exceptions\HttpException;
-use NiekNijland\RDW\Exceptions\RateLimitException;
 use NiekNijland\RDW\Exceptions\RdwException;
-use Psr\Http\Message\ResponseInterface;
 
 class SocrataClient
 {
-    private readonly ClientInterface $httpClient;
+    private readonly HttpTransport $transport;
 
     public function __construct(
         private readonly Configuration $configuration = new Configuration(),
         ?ClientInterface $httpClient = null,
     ) {
-        $this->httpClient = $httpClient ?? new Client([
+        $this->transport = new HttpTransport($httpClient ?? new Client([
             'base_uri' => rtrim($this->configuration->baseUrl, '/') . '/',
             'timeout' => $this->configuration->timeoutSeconds,
-        ]);
+        ]), $this->configuration);
+    }
+
+    /**
+     * @return array{requests: int, successes: int, failures: int, content_failures: int, retries: int, session_resets: int, last_request_at: ?float, total_sleep_ms: float}
+     */
+    public function getStats(): array
+    {
+        return $this->transport->getStats();
+    }
+
+    public function resetStats(): void
+    {
+        $this->transport->resetStats();
+    }
+
+    public function resetSession(): void
+    {
+        $this->transport->resetSession();
     }
 
     public function configuration(): Configuration
@@ -73,45 +87,7 @@ class SocrataClient
      */
     private function request(string $method, string $path, array $query = []): array
     {
-        try {
-            $response = $this->httpClient->request($method, $path, [
-                'query' => $query,
-                'headers' => $this->headers(),
-                'http_errors' => false,
-            ]);
-        } catch (GuzzleException $exception) {
-            throw new HttpException(
-                sprintf('RDW request failed: %s', $exception->getMessage()),
-                statusCode: 0,
-                previous: $exception,
-            );
-        }
-
-        return $this->decode($response);
-    }
-
-    /**
-     * @return array<int|string, mixed>
-     */
-    private function decode(ResponseInterface $response): array
-    {
-        $status = $response->getStatusCode();
-        $body = (string) $response->getBody();
-
-        if ($status === 429) {
-            throw new RateLimitException(
-                responseBody: $body,
-                retryAfterSeconds: $this->readRetryAfter($response),
-            );
-        }
-
-        if ($status < 200 || $status >= 300) {
-            throw new HttpException(
-                sprintf('RDW returned HTTP %d.', $status),
-                statusCode: $status,
-                responseBody: $body,
-            );
-        }
+        $body = $this->transport->get($path, $query, $this->headers());
 
         try {
             $decoded = json_decode($body, associative: true, flags: JSON_THROW_ON_ERROR);
@@ -125,26 +101,6 @@ class SocrataClient
 
         /** @var array<int|string, mixed> $decoded */
         return $decoded;
-    }
-
-    private function readRetryAfter(ResponseInterface $response): ?int
-    {
-        $header = $response->getHeaderLine('Retry-After');
-
-        if ($header === '') {
-            return null;
-        }
-
-        if (ctype_digit($header)) {
-            return (int) $header;
-        }
-
-        $timestamp = strtotime($header);
-        if ($timestamp === false) {
-            return null;
-        }
-
-        return max(0, $timestamp - time());
     }
 
     /**

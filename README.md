@@ -53,9 +53,47 @@ $rdw = new Rdw(new Configuration(
 ));
 ```
 
-The HTTP layer raises `NiekNijland\RDW\Exceptions\RateLimitException` on HTTP
-`429` (with `retryAfterSeconds` extracted from the `Retry-After` header) and
-`HttpException` on any other non-2xx response.
+### Resilience options
+
+All options are optional; defaults keep a single attempt per request.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `timeoutSeconds` | `10.0` | Request timeout, must be > 0 (the shared `requestTimeoutSeconds` option). |
+| `maxRetries` | `0` | Extra attempts after a transport error, 403, 429 or >= 500. `0` means one attempt. |
+| `retryDelayMilliseconds` | `200` | Base for exponential backoff (`base * 2^(attempt-1)`, +-25% jitter). `0` disables backoff. |
+| `defaultHeaders` | `[]` | Headers merged over `Accept`, `User-Agent` and `X-App-Token`. |
+| `clock` | system clock | `ClockInterface` (`sleepMilliseconds`, `now`). Use `Testing\FakeClock` in tests. |
+| `requestDelayMilliseconds` | `0` | Delay between operations (skipped on the first). |
+| `requestDelayJitterMilliseconds` | `0` | Random `0..jitter` added to the inter-operation delay. |
+| `maxRequestsPerWindow` | `0` | Max HTTP attempts until `resetStats()`; `0` is unlimited. Exceeding throws `ClientException`. |
+| `proxyUrl` | `null` | Proxy URL passed to Guzzle (must include scheme and host). |
+
+Invalid values throw `ClientException`.
+
+```php
+$rdw = new Rdw(new Configuration(
+    maxRetries: 3,
+    retryDelayMilliseconds: 500,
+    requestDelayMilliseconds: 250,
+    requestDelayJitterMilliseconds: 100,
+));
+```
+
+Behaviour:
+
+- 429 and >= 500 are retried, 403 is retried after clearing the session cookies, transport errors are retried.
+- On 429 and 503 a `Retry-After` header (seconds or HTTP date) is honoured when it is larger than the computed backoff, capped at 60 seconds.
+- Redirects (301, 302, 303, 307, 308) are followed up to 5 times; the attempt counter resets per hop.
+- `Set-Cookie` values are replayed in `Cookie`; an empty value deletes the cookie.
+- Status mapping: 200 ok, 204 an empty result, 410 `GoneException`, 404 `NotFoundException`, 429 `RateLimitException` (only once retries are exhausted, with `retryAfterSeconds`), anything else `ClientException`. All extend `HttpException`.
+- JSON decoding problems stay `RdwException`.
+
+Stats are available through `$rdw->getStats()` (also on `SocrataClient`):
+`requests`, `successes`, `failures` (transport errors and >= 500),
+`content_failures` (other 4xx), `retries`, `session_resets`,
+`last_request_at` (unix seconds or `null`) and `total_sleep_ms`.
+`resetStats()` zeroes them and `resetSession()` clears cookies.
 
 ## Supported datasets
 
@@ -427,7 +465,9 @@ base class for blanket handling, or the specific type for control flow.
 | Exception | Thrown when |
 |---|---|
 | `HttpException` | Non-2xx response (excluding 429) or transport failure. Carries `statusCode` and `responseBody`. |
-| `RateLimitException` | HTTP 429. Carries `retryAfterSeconds` extracted from the `Retry-After` header. |
+| `ClientException` | Base for transport-level failures (status `0`), other 4xx/5xx after retries, redirect and request-window errors. Extends `HttpException`. |
+| `NotFoundException` / `GoneException` | HTTP 404 / 410. Extend `ClientException`. |
+| `RateLimitException` | HTTP 429 after retries are exhausted. Carries `retryAfterSeconds` extracted from the `Retry-After` header. |
 | `DatasetNotFoundException` | Asking the registry for an unknown dataset id. |
 | `RdwException` | Catch-all base: invalid relation join keys, malformed JSON, scalar payloads from Socrata, etc. |
 | `MissingFieldOverrideException` | Generator-time only: RDW exposes a field with no matching override. |

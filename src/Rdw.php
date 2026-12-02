@@ -62,6 +62,24 @@ class Rdw
         return $this->schemas;
     }
 
+    /**
+     * @return array{requests: int, successes: int, failures: int, content_failures: int, retries: int, session_resets: int, last_request_at: ?float, total_sleep_ms: float}
+     */
+    public function getStats(): array
+    {
+        return $this->http->getStats();
+    }
+
+    public function resetStats(): void
+    {
+        $this->http->resetStats();
+    }
+
+    public function resetSession(): void
+    {
+        $this->http->resetSession();
+    }
+
     public function http(): SocrataClient
     {
         return $this->http;
