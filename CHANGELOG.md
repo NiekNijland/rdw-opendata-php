@@ -2,6 +2,10 @@
 
 All notable changes to `rdw-opendata-php` will be documented in this file.
 
+## v0.6.0 - 2026-12-02
+
+Shared resilience transport: retries with exponential backoff and jitter, Retry-After, request delay and jitter, request window limit, transport-owned redirects, session cookies, status-to-exception mapping, stats (getStats/resetStats/resetSession) and an injectable clock. New options are optional; defaults keep existing behaviour. ClientException, NotFoundException and GoneException extend HttpException.
+
 ## Unreleased
 
 ### Added
@@ -87,6 +91,7 @@ Initial release of the typed PHP client for the RDW Open Data `Voertuigen` datas
 
 ```bash
 composer require nieknijland/rdw-opendata-php
+
 
 
 ```
