@@ -229,16 +229,19 @@ class HttpTransport
     private function applyRetryDelay(int $attempt, int $retryAfterMilliseconds = 0): void
     {
         $retryDelay = $this->configuration->retryDelayMilliseconds;
+        $delayMilliseconds = 0;
 
-        if ($retryDelay === 0) {
-            return;
+        if ($retryDelay > 0) {
+            $baseDelay = (int) ($retryDelay * (2 ** ($attempt - 1)));
+            $jitter = (int) ($baseDelay * 0.25);
+            $delayMilliseconds = max(0, $baseDelay + random_int(-$jitter, $jitter));
         }
 
-        $baseDelay = (int) ($retryDelay * (2 ** ($attempt - 1)));
-        $jitter = (int) ($baseDelay * 0.25);
-        $delayMilliseconds = max(0, $baseDelay + random_int(-$jitter, $jitter));
+        $delayMilliseconds = max($delayMilliseconds, $retryAfterMilliseconds);
 
-        $this->sleepMilliseconds(max($delayMilliseconds, $retryAfterMilliseconds));
+        if ($delayMilliseconds > 0) {
+            $this->sleepMilliseconds($delayMilliseconds);
+        }
     }
 
     private function retryAfterMilliseconds(int $statusCode, ResponseInterface $response): int

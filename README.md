@@ -61,7 +61,7 @@ All options are optional; defaults keep a single attempt per request.
 |---|---|---|
 | `timeoutSeconds` | `10.0` | Request timeout, must be > 0 (the shared `requestTimeoutSeconds` option). |
 | `maxRetries` | `0` | Extra attempts after a transport error, 403, 429 or >= 500. `0` means one attempt. |
-| `retryDelayMilliseconds` | `200` | Base for exponential backoff (`base * 2^(attempt-1)`, +-25% jitter). `0` disables backoff. |
+| `retryDelayMilliseconds` | `200` | Base for exponential backoff (`base * 2^(attempt-1)`, +-25% jitter). `0` disables backoff (a `Retry-After` header is still honoured). |
 | `defaultHeaders` | `[]` | Headers merged over `Accept`, `User-Agent` and `X-App-Token`. |
 | `clock` | system clock | `ClockInterface` (`sleepMilliseconds`, `now`). Use `Testing\FakeClock` in tests. |
 | `requestDelayMilliseconds` | `0` | Delay between operations (skipped on the first). |
